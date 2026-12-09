@@ -19,6 +19,9 @@ Speed is the whole game here, so the solver:
   de-duplicating repeated (source, target) pairs,
 * stops each search the moment every target asked from that source is
   settled, instead of exploring the whole reachable set,
+* reuses one distance array across sources with a per-source stamp, so
+  a run with hundreds of sources never pays to clear N entries per
+  source, and binds the heap operations to locals for the hot loop,
 * answers s == t as 0 without searching, and takes a shortcut when the
   graph has no edges at all.
 
@@ -78,6 +81,11 @@ def solve(data):
                     ans[i] = 0
         return "\n".join(map(str, ans)) + "\n"
 
+    pop = heappop
+    push = heappush
+    dist = [INF] * n
+    seen = [0] * n
+    mark = 0
     for s, targets in by_source.items():
         slots = targets.pop(s, None)
         if slots is not None:
@@ -85,13 +93,14 @@ def solve(data):
                 ans[i] = 0
             if not targets:
                 continue
-        dist = [INF] * n
+        mark += 1
+        seen[s] = mark
         dist[s] = 0
         heap = [(0, s)]
         remaining = len(targets)
         while heap:
-            d, u = heappop(heap)
-            if d != dist[u]:
+            d, u = pop(heap)
+            if seen[u] != mark or d != dist[u]:
                 continue
             slots = targets.pop(u, None)
             if slots is not None:
@@ -103,9 +112,13 @@ def solve(data):
             for e in adj[u]:
                 v = e & MASK15
                 nd = d + (e >> 15)
-                if nd < dist[v]:
+                if seen[v] != mark:
+                    seen[v] = mark
                     dist[v] = nd
-                    heappush(heap, (nd, v))
+                    push(heap, (nd, v))
+                elif nd < dist[v]:
+                    dist[v] = nd
+                    push(heap, (nd, v))
 
     return "\n".join(map(str, ans)) + "\n"
 
